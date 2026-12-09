@@ -27,8 +27,6 @@ def verileri_oku():
             df_f = pd.read_excel(dosya)
             if 'HomeTeam' not in df_f.columns and 'Home' in df_f.columns:
                 df_f = df_f.rename(columns={'Home': 'HomeTeam', 'Away': 'AwayTeam'})
-            if 'B365H' not in df_f.columns and 'PSH' in df_f.columns:
-                df_f = df_f.rename(columns={'PSH': 'B365H', 'PSD': 'B365D', 'PSA': 'B365A'})
             df_f = df_f.loc[:, ~df_f.columns.duplicated()].copy()
             fikstur_listesi.append(df_f)
             
@@ -38,7 +36,7 @@ def verileri_oku():
     bulten = pd.concat(fikstur_listesi, ignore_index=True, sort=False).dropna(subset=['HomeTeam', 'AwayTeam'])
     bulten = bulten.drop_duplicates(subset=['HomeTeam', 'AwayTeam'])
     
-    # Hiçbir maçı kaybetmeden güvenli tarih ve saat sıralaması
+    # Tarih ve saate göre kronolojik sıralama
     bulten['Siralama_Tarihi'] = pd.to_datetime(bulten['Date'], dayfirst=True, errors='coerce')
     if 'Time' in bulten.columns:
         bulten['Siralama_Saati'] = bulten['Time'].fillna('00:00').astype(str).str[:5]
@@ -64,17 +62,16 @@ with col2:
 
 st.divider()
 
+# SADECE ALT/ÜST VE ASYA HANDİKAP AÇILIŞ ORANLARI (MS oranları tamamen çıkarıldı)
 oran_sutunlari = [
     'B365>2.5', 'B365<2.5', 'B365AHH', 'B365AHA', 
-    'Avg>2.5', 'Avg<2.5', 'Max>2.5', 'Max<2.5',
-    'AvgH', 'AvgA'
+    'Avg>2.5', 'Avg<2.5', 'Max>2.5', 'Max<2.5'
 ]
 oran_etiketleri = {
     'B365>2.5': 'Bet365 2.5 Üst', 'B365<2.5': 'Bet365 2.5 Alt',
     'B365AHH': 'Handikap Ev', 'B365AHA': 'Handikap Dep',
     'Avg>2.5': 'Ort. 2.5 Üst', 'Avg<2.5': 'Ort. 2.5 Alt',
-    'Max>2.5': 'Max 2.5 Üst', 'Max<2.5': 'Max 2.5 Alt',
-    'AvgH': 'Ort. Ev Açılış', 'AvgA': 'Ort. Dep Açılış'
+    'Max>2.5': 'Max 2.5 Üst', 'Max<2.5': 'Max 2.5 Alt'
 }
 sonuc_sutunlari = ['AU_15', 'AU_25', 'AU_35', 'IY_05', 'KG']
 kategori_esikleri = {'AU_15': 92, 'AU_25': 80, 'AU_35': 80, 'IY_05': 88, 'KG': 100}
