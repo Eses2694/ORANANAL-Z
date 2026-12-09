@@ -123,13 +123,17 @@ with sekme1:
         if bulunan_sayisi == 0:
             st.info("Seçili filtrelere uyan maç bulunamadı.")
 
-# --- 2. SEKME: NOWGOAL TÜM DÜNYA & ALT LİGLER (BAREM + ESNEK ORAN ANALİZİ) ---
+# --- 2. SEKME: NOWGOAL TÜM DÜNYA & ALT LİGLER (EKSTREM BAREM FİLTRELİ) ---
 with sekme2:
     if os.path.exists("nowgoal_gunluk_bulten.xlsx"):
         df_ng = pd.read_excel("nowgoal_gunluk_bulten.xlsx").dropna(subset=['Ev_Sahibi', 'Deplasman'])
         st.caption(f"🌍 Nowgoal Toplam Bülten: {len(df_ng)} maç (Tüm Alt/Üst Ligler)")
         
-        ng_filtre = st.radio("Filtre Seçin:", ["Tümü", "🔥 Yüksek Gol Baremi (2.75 / 3.0 / 3.25+)", "📊 Arşiv Eşleşmeli"], horizontal=True)
+        ng_filtre = st.radio(
+            "Gol Beklentisi Filtresi:", 
+            ["🔥 Tüm Yüksek Baremler (2.75+)", "🚀 Ekstrem Gol Baremi (3.00 ve 3.25+)"], 
+            horizontal=True
+        )
         st.divider()
         
         ng_bulunan = 0
@@ -145,47 +149,26 @@ with sekme2:
             ust_o = mac.get('Ust_Acilis')
             alt_o = mac.get('Alt_Acilis')
             
-            # Arşivde ±0.02 toleransla benzer açılış oranını tara
-            tahminler = []
-            kanitlar = []
-            
-            if pd.notna(ust_o) and barem_val == 2.5:
-                gecmis = df_arsiv[(df_arsiv['B365>2.5'] >= float(ust_o) - 0.02) & (df_arsiv['B365>2.5'] <= float(ust_o) + 0.02)]
-                if len(gecmis) >= 6:
-                    for s, esik in [('AU_15', 88), ('AU_25', 78), ('IY_05', 85)]:
-                        for t_adi, tutan in gecmis[s].value_counts().items():
-                            yzd = (tutan / len(gecmis)) * 100
-                            if yzd >= esik:
-                                tahminler.append(f"{t_adi} (%{yzd:.0f})")
-                                kanitlar.append(f"Benzer 2.5 Üst ({ust_o}±0.02): {len(gecmis)}/{tutan} '{t_adi}' (%{yzd:.0f})")
-
-            # Barem 2.75 ve üzeriyse doğrudan yüksek gol beklentisi etiketi ekle
-            yuksek_barem = barem_val >= 2.75
-            if yuksek_barem:
-                tahminler.insert(0, f"🚀 Yüksek Açılış Baremi: {barem_val} Üst ({ust_o})")
-                kanitlar.insert(0, f"Bürolar maçı standart 2.5 yerine {barem_val} gol bareminden açtı.")
-
-            if ng_filtre == "🔥 Yüksek Gol Baremi (2.75 / 3.0 / 3.25+)" and not yuksek_barem:
+            # Filtre kontrolü
+            if ng_filtre == "🔥 Tüm Yüksek Baremler (2.75+)" and barem_val < 2.75:
                 continue
-            if ng_filtre == "📊 Arşiv Eşleşmeli" and len(kanitlar) <= (1 if yuksek_barem else 0):
+            if ng_filtre == "🚀 Ekstrem Gol Baremi (3.00 ve 3.25+)" and barem_val < 3.00:
                 continue
                 
-            if tahminler:
-                ng_bulunan += 1
-                with st.container(border=True):
-                    st.subheader(f"⚽ {ev} - {dep}")
-                    st.caption(f"📅 {saat}  |  Açılış Baremi: **{barem_str}**  |  Üst: **{ust_o}**  |  Alt: **{alt_o}**")
-                    
-                    rozetler = []
-                    for t in list(dict.fromkeys(tahminler)):
-                        if "Yüksek Açılış" in t or "%100" in t:
-                            rozetler.append(f":green-background[**{t}**]")
-                        else:
-                            rozetler.append(f":blue-background[{t}]")
-                    st.markdown("  ".join(rozetler))
-                    
-                    for k in list(dict.fromkeys(kanitlar))[:2]:
-                        st.text(f"📌 {k}")
+            ng_bulunan += 1
+            with st.container(border=True):
+                st.subheader(f"⚽ {ev} - {dep}")
+                st.caption(f"📅 {saat}  |  Açılış Baremi: **{barem_str}**  |  Üst: **{ust_o}**  |  Alt: **{alt_o}**")
+                
+                if barem_val >= 3.25:
+                    st.markdown(f":red-background[**💥 Aşırı Yüksek Gol Baremi: {barem_val} Üst ({ust_o})**]")
+                    st.text("📌 Bürolar maçı standart 2.5 yerine 3.25+ bareminden açtı (Çok yüksek gol beklentisi).")
+                elif barem_val >= 3.00:
+                    st.markdown(f":green-background[**🚀 Ekstrem Gol Baremi: {barem_val} Üst ({ust_o})**]")
+                    st.text("📌 Bürolar maçı doğrudan 3.00 gol bareminden açtı (Yüksek 2.5 Üst / +4 Gol sinyali).")
+                else:
+                    st.markdown(f":blue-background[**🔥 Yüksek Gol Baremi: {barem_val} Üst ({ust_o})**]")
+                    st.text("📌 Bürolar maçı standart 2.5 yerine 2.75 gol bareminden açtı.")
                         
         if ng_bulunan == 0:
             st.info("Bu filtreye uyan maç bulunamadı.")
