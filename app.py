@@ -36,7 +36,6 @@ def verileri_oku():
     bulten = pd.concat(fikstur_listesi, ignore_index=True, sort=False).dropna(subset=['HomeTeam', 'AwayTeam'])
     bulten = bulten.drop_duplicates(subset=['HomeTeam', 'AwayTeam'])
     
-    # Tarih ve saate göre kronolojik sıralama
     bulten['Siralama_Tarihi'] = pd.to_datetime(bulten['Date'], dayfirst=True, errors='coerce')
     if 'Time' in bulten.columns:
         bulten['Siralama_Saati'] = bulten['Time'].fillna('00:00').astype(str).str[:5]
@@ -62,16 +61,16 @@ with col2:
 
 st.divider()
 
-# SADECE ALT/ÜST VE ASYA HANDİKAP AÇILIŞ ORANLARI (MS oranları tamamen çıkarıldı)
-oran_sutunlari = [
-    'B365>2.5', 'B365<2.5', 'B365AHH', 'B365AHA', 
-    'Avg>2.5', 'Avg<2.5', 'Max>2.5', 'Max<2.5'
-]
+# Öncelikli Alt/Üst oranları ve 2.5 oranı olmayan alt ligler için yedek güç oranları
+ana_oranlar = ['B365>2.5', 'B365<2.5', 'B365AHH', 'B365AHA', 'Avg>2.5', 'Avg<2.5', 'Max>2.5', 'Max<2.5']
+yedek_alt_lig_oranlari = ['AvgH', 'AvgA']
+
 oran_etiketleri = {
     'B365>2.5': 'Bet365 2.5 Üst', 'B365<2.5': 'Bet365 2.5 Alt',
     'B365AHH': 'Handikap Ev', 'B365AHA': 'Handikap Dep',
     'Avg>2.5': 'Ort. 2.5 Üst', 'Avg<2.5': 'Ort. 2.5 Alt',
-    'Max>2.5': 'Max 2.5 Üst', 'Max<2.5': 'Max 2.5 Alt'
+    'Max>2.5': 'Max 2.5 Üst', 'Max<2.5': 'Max 2.5 Alt',
+    'AvgH': 'Alt Lig Güç Oranı (Ev)', 'AvgA': 'Alt Lig Güç Oranı (Dep)'
 }
 sonuc_sutunlari = ['AU_15', 'AU_25', 'AU_35', 'IY_05', 'KG']
 kategori_esikleri = {'AU_15': 92, 'AU_25': 80, 'AU_35': 80, 'IY_05': 88, 'KG': 100}
@@ -91,7 +90,11 @@ for _, mac in bulten.iterrows():
     kanit_listesi = []
     arti_6_notlari = []
 
-    for o_sutun in oran_sutunlari:
+    # Maçta 2.5 Alt/Üst oranı varsa sadece ana oranları kullan; yoksa (Serie B / alt ligler gibi) yedek oranları devreye sok
+    has_ou = pd.notna(mac.get('B365>2.5')) or pd.notna(mac.get('Avg>2.5'))
+    kullanilacak_oranlar = ana_oranlar if has_ou else (ana_oranlar + yedek_alt_lig_oranlari)
+
+    for o_sutun in kullanilacak_oranlar:
         deger = mac.get(o_sutun)
         if pd.isna(deger) or o_sutun not in df_arsiv.columns:
             continue
