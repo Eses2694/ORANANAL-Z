@@ -6,7 +6,6 @@ st.set_page_config(page_title="2026 Oran Analiz", page_icon="⚽", layout="cente
 
 st.title("⚽ 2026 Oran Analiz Paneli")
 
-# Önbellek kaldırıldı: GitHub'a yeni dosya yüklendiği an doğrudan güncel dosyayı okur
 def verileri_oku():
     tum_sayfalar = pd.read_excel("all-euro-data-2026-2027.xlsx", sheet_name=None)
     df_ham = pd.concat(tum_sayfalar.values(), ignore_index=True)
@@ -18,11 +17,11 @@ def verileri_oku():
     df_arsiv['IY_Gol'] = df_arsiv['HTHG'] + df_arsiv['HTAG']
     df_arsiv['AU_15'] = df_arsiv['Toplam_Gol'].apply(lambda x: '1.5 ÜST' if x > 1.5 else '1.5 ALT')
     df_arsiv['AU_25'] = df_arsiv['Toplam_Gol'].apply(lambda x: '2.5 ÜST' if x > 2.5 else '2.5 ALT')
-    df_arsiv['AU_35'] = df_arsiv['Toplam_Gol'].apply(lambda x: '3.5 ÜST' if x > 3.5 else '3.5 ALT')
+    # 3.5 ALT tamamen kaldırıldı, sadece 3.5 ÜST değerlendirilecek
+    df_arsiv['AU_35'] = df_arsiv['Toplam_Gol'].apply(lambda x: '3.5 ÜST' if x > 3.5 else 'YOK')
     df_arsiv['IY_05'] = df_arsiv['IY_Gol'].apply(lambda x: 'İY 0.5 ÜST' if x > 0.5 else 'İY 0.5 ALT')
     df_arsiv['KG'] = df_arsiv.apply(lambda r: 'KG VAR' if (r['FTHG'] > 0 and r['FTAG'] > 0) else 'KG YOK', axis=1)
     
-    # Klasördeki 'fixtures' veya 'dunya_fixtures' içeren TÜM Excel dosyalarını otomatik bulur
     fikstur_listesi = []
     for dosya in os.listdir("."):
         if dosya.endswith((".xlsx", ".xls")) and ("fixture" in dosya.lower()):
@@ -34,7 +33,6 @@ def verileri_oku():
         return df_arsiv, pd.DataFrame()
         
     bulten = pd.concat(fikstur_listesi, ignore_index=True).dropna(subset=['HomeTeam', 'AwayTeam'])
-    # Aynı maç iki dosyada da varsa tekrar etmesin
     bulten = bulten.drop_duplicates(subset=['HomeTeam', 'AwayTeam'])
     return df_arsiv, bulten
 
@@ -95,6 +93,8 @@ for _, mac in bulten.iterrows():
             for s in sonuc_sutunlari:
                 esik = kategori_esikleri[s]
                 for tahmin, tutan in gecmis[s].dropna().value_counts().items():
+                    if tahmin == 'YOK':
+                        continue
                     yuzde = (tutan / toplam) * 100
                     if yuzde >= esik:
                         metin = f"{etiket} ({deger}): {toplam}/{tutan} '{tahmin}' (%{yuzde:.0f})"
