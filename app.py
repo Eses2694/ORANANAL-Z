@@ -6,7 +6,7 @@ st.set_page_config(page_title="2026 Oran Analiz", page_icon="⚽", layout="cente
 
 st.title("⚽ 2026 Oran Analiz Paneli")
 
-@st.cache_data
+# Önbellek kaldırıldı: GitHub'a yeni dosya yüklendiği an doğrudan güncel dosyayı okur
 def verileri_oku():
     tum_sayfalar = pd.read_excel("all-euro-data-2026-2027.xlsx", sheet_name=None)
     df_ham = pd.concat(tum_sayfalar.values(), ignore_index=True)
@@ -22,20 +22,30 @@ def verileri_oku():
     df_arsiv['IY_05'] = df_arsiv['IY_Gol'].apply(lambda x: 'İY 0.5 ÜST' if x > 0.5 else 'İY 0.5 ALT')
     df_arsiv['KG'] = df_arsiv.apply(lambda r: 'KG VAR' if (r['FTHG'] > 0 and r['FTAG'] > 0) else 'KG YOK', axis=1)
     
+    # Klasördeki 'fixtures' veya 'dunya_fixtures' içeren TÜM Excel dosyalarını otomatik bulur
     fikstur_listesi = []
-    if os.path.exists("fixtures.xlsx"):
-        fikstur_listesi.append(pd.read_excel("fixtures.xlsx"))
-    if os.path.exists("dunya_fixtures.xlsx"):
-        f2 = pd.read_excel("dunya_fixtures.xlsx").rename(columns={'Home': 'HomeTeam', 'Away': 'AwayTeam'})
-        fikstur_listesi.append(f2)
+    for dosya in os.listdir("."):
+        if dosya.endswith((".xlsx", ".xls")) and ("fixture" in dosya.lower()):
+            df_f = pd.read_excel(dosya)
+            df_f = df_f.rename(columns={'Home': 'HomeTeam', 'Away': 'AwayTeam'})
+            fikstur_listesi.append(df_f)
+            
+    if not fikstur_listesi:
+        return df_arsiv, pd.DataFrame()
         
     bulten = pd.concat(fikstur_listesi, ignore_index=True).dropna(subset=['HomeTeam', 'AwayTeam'])
+    # Aynı maç iki dosyada da varsa tekrar etmesin
+    bulten = bulten.drop_duplicates(subset=['HomeTeam', 'AwayTeam'])
     return df_arsiv, bulten
 
 df_arsiv, bulten = verileri_oku()
-st.caption(f"📊 Arşiv: {len(df_arsiv)} maç | 📅 Fikstür: {len(bulten)} maç")
 
-# Mobil Filtreler
+if bulten.empty:
+    st.error("⚠️ GitHub klasöründe fikstür dosyası bulunamadı. Lütfen 'fixtures.xlsx' dosyasını yükleyin.")
+    st.stop()
+
+st.caption(f"📊 Arşiv: {len(df_arsiv)} maç | 📅 Güncel Fikstür: {len(bulten)} maç")
+
 col1, col2 = st.columns(2)
 with col1:
     sadece_yuzde_100 = st.toggle("🔥 Sadece %100 Tutanlar", value=False)
@@ -105,12 +115,10 @@ for _, mac in bulten.iterrows():
         en_iyi_2_kanit = list(dict.fromkeys([x[2] for x in kanit_listesi]))[:2]
         arti_6_notlari.sort(key=lambda x: x[0], reverse=True)
 
-        # Tertemiz çerçeveli mobil kart
         with st.container(border=True):
             st.subheader(f"⚽ {mac_adi}")
             st.caption(f"📅 {tarih} {saat}  |  2.5 Üst Açılış: **{mac.get('B365>2.5','-')}**  |  Alt: **{mac.get('B365<2.5','-')}**")
             
-            # Tahminleri renkli etiketler halinde yan yana göster
             etiket_metinleri = []
             for t in tahmin_etiketleri:
                 if "%100" in t:
@@ -120,11 +128,9 @@ for _, mac in bulten.iterrows():
             if etiket_metinleri:
                 st.markdown("  ".join(etiket_metinleri))
             
-            # +6 Gol varsa turuncu kutuda göster
             if arti_6_notlari:
                 st.warning(f"🔥 {arti_6_notlari[0][1]}")
                 
-            # Kanıtları alt alta okunaklı göster
             for k in en_iyi_2_kanit:
                 st.text(f"📌 {k}")
 
