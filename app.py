@@ -29,7 +29,6 @@ def verileri_oku():
                 df_f = df_f.rename(columns={'Home': 'HomeTeam', 'Away': 'AwayTeam'})
             if 'B365H' not in df_f.columns and 'PSH' in df_f.columns:
                 df_f = df_f.rename(columns={'PSH': 'B365H', 'PSD': 'B365D', 'PSA': 'B365A'})
-            # Tekrar eden sütun isimlerini temizle
             df_f = df_f.loc[:, ~df_f.columns.duplicated()].copy()
             fikstur_listesi.append(df_f)
             
@@ -38,6 +37,12 @@ def verileri_oku():
         
     bulten = pd.concat(fikstur_listesi, ignore_index=True, sort=False).dropna(subset=['HomeTeam', 'AwayTeam'])
     bulten = bulten.drop_duplicates(subset=['HomeTeam', 'AwayTeam'])
+    
+    # Tarih ve Saate göre kronolojik sırala (En erken maç en üstte)
+    bulten['Siralama_Tarihi'] = pd.to_datetime(bulten['Date'], dayfirst=True, errors='coerce')
+    bulten['Siralama_Saati'] = bulten.get('Time', pd.Series(['00:00']*len(bulten))).astype(str).str[:5]
+    bulten = bulten.sort_values(by=['Siralama_Tarihi', 'Siralama_Saati'], ascending=[True, True])
+    
     return df_arsiv, bulten
 
 df_arsiv, bulten = verileri_oku()
@@ -77,7 +82,8 @@ bulunan_sayisi = 0
 
 for _, mac in bulten.iterrows():
     mac_adi = f"{mac['HomeTeam']} - {mac['AwayTeam']}"
-    tarih = str(mac.get('Date', ''))[:10]
+    # Tarih formatını GG.AA.YYYY olarak standartlaştır
+    tarih = mac['Siralama_Tarihi'].strftime('%d.%m.%Y') if pd.notna(mac['Siralama_Tarihi']) else str(mac.get('Date', ''))[:10]
     saat = str(mac.get('Time', ''))[:5]
     lig = str(mac.get('Div', mac.get('League', '')))
     lig_etiket = f"🏆 {lig} | " if lig and lig != 'nan' else ""
