@@ -7,65 +7,44 @@ st.set_page_config(page_title="2026 Oran Analiz", page_icon="⚽", layout="cente
 st.title("⚽ 2026 Oran Analiz Paneli")
 
 def verileri_oku():
-    arsiv_parcalari = []
-
-    # 1. Ana Avrupa Arşivini Oku (2.5 Alt/Üst + Handikap + 1-0-2)
-    if os.path.exists("all-euro-data-2026-2027.xlsx"):
-        tum_sayfalar = pd.read_excel("all-euro-data-2026-2027.xlsx", sheet_name=None)
-        df_ham = pd.concat(tum_sayfalar.values(), ignore_index=True)
-        df_ham['Tarih_Formatli'] = pd.to_datetime(df_ham['Date'], dayfirst=True, errors='coerce')
-        df_ana = df_ham[df_ham['Tarih_Formatli'].dt.year == 2026].copy()
-        df_ana = df_ana.dropna(subset=['HomeTeam', 'AwayTeam', 'FTHG', 'FTAG'])
-        arsiv_parcalari.append(df_ana)
-
-    # 2. Ekstra Dünya Ligleri Arşivini Oku (Brezilya, Arjantin, Japonya, ABD, İskandinav vb.)
-    if os.path.exists("arsiv_2026_temiz.xlsx"):
-        df_ekstra = pd.read_excel("arsiv_2026_temiz.xlsx")
-        df_ekstra = df_ekstra.rename(columns={
-            'Ev_Sahibi': 'HomeTeam', 'Deplasman': 'AwayTeam',
-            'Ev_Gol': 'FTHG', 'Dep_Gol': 'FTAG',
-            'IY_Ev_Gol': 'HTHG', 'IY_Dep_Gol': 'HTAG',
-            'Oran_1': 'B365H', 'Oran_X': 'B365D', 'Oran_2': 'B365A',
-            'Ort_Oran_1': 'AvgH', 'Ort_Oran_X': 'AvgD', 'Ort_Oran_2': 'AvgA'
-        })
-        df_ekstra = df_ekstra.dropna(subset=['HomeTeam', 'AwayTeam', 'FTHG', 'FTAG'])
-        arsiv_parcalari.append(df_ekstra)
-
-    # İki arşivi birleştir ve aynı maç varsa tekrarları temizle
-    df_arsiv = pd.concat(arsiv_parcalari, ignore_index=True, sort=False)
-    df_arsiv = df_arsiv.drop_duplicates(subset=['HomeTeam', 'AwayTeam', 'FTHG', 'FTAG'])
-
-    # Sonuçları hesapla
+    tum_sayfalar = pd.read_excel("all-euro-data-2026-2027.xlsx", sheet_name=None)
+    df_ham = pd.concat(tum_sayfalar.values(), ignore_index=True)
+    df_ham['Tarih_Formatli'] = pd.to_datetime(df_ham['Date'], dayfirst=True, errors='coerce')
+    df_arsiv = df_ham[df_ham['Tarih_Formatli'].dt.year == 2026].copy()
+    df_arsiv = df_arsiv.dropna(subset=['HomeTeam', 'AwayTeam', 'FTHG', 'FTAG'])
+    
     df_arsiv['Toplam_Gol'] = df_arsiv['FTHG'] + df_arsiv['FTAG']
-    df_arsiv['IY_Gol'] = df_arsiv['HTHG'].fillna(0) + df_arsiv['HTAG'].fillna(0)
+    df_arsiv['IY_Gol'] = df_arsiv['HTHG'] + df_arsiv['HTAG']
     df_arsiv['AU_15'] = df_arsiv['Toplam_Gol'].apply(lambda x: '1.5 ÜST' if x > 1.5 else '1.5 ALT')
     df_arsiv['AU_25'] = df_arsiv['Toplam_Gol'].apply(lambda x: '2.5 ÜST' if x > 2.5 else '2.5 ALT')
     df_arsiv['AU_35'] = df_arsiv['Toplam_Gol'].apply(lambda x: '3.5 ÜST' if x > 3.5 else 'YOK')
     df_arsiv['IY_05'] = df_arsiv['IY_Gol'].apply(lambda x: 'İY 0.5 ÜST' if x > 0.5 else 'İY 0.5 ALT')
     df_arsiv['KG'] = df_arsiv.apply(lambda r: 'KG VAR' if (r['FTHG'] > 0 and r['FTAG'] > 0) else 'KG YOK', axis=1)
-
-    # 3. Güncel Fikstürleri Oku
+    
     fikstur_listesi = []
     for dosya in os.listdir("."):
         if dosya.endswith((".xlsx", ".xls")) and ("fixture" in dosya.lower()):
             df_f = pd.read_excel(dosya)
             if 'HomeTeam' not in df_f.columns and 'Home' in df_f.columns:
                 df_f = df_f.rename(columns={'Home': 'HomeTeam', 'Away': 'AwayTeam'})
+            if 'B365H' not in df_f.columns and 'PSH' in df_f.columns:
+                df_f = df_f.rename(columns={'PSH': 'B365H', 'PSD': 'B365D', 'PSA': 'B365A'})
             df_f = df_f.loc[:, ~df_f.columns.duplicated()].copy()
             fikstur_listesi.append(df_f)
-
+            
     if not fikstur_listesi:
         return df_arsiv, pd.DataFrame()
-
+        
     bulten = pd.concat(fikstur_listesi, ignore_index=True, sort=False).dropna(subset=['HomeTeam', 'AwayTeam'])
     bulten = bulten.drop_duplicates(subset=['HomeTeam', 'AwayTeam'])
-
+    
+    # Hiçbir maçı kaybetmeden güvenli tarih ve saat sıralaması
     bulten['Siralama_Tarihi'] = pd.to_datetime(bulten['Date'], dayfirst=True, errors='coerce')
     if 'Time' in bulten.columns:
         bulten['Siralama_Saati'] = bulten['Time'].fillna('00:00').astype(str).str[:5]
     else:
         bulten['Siralama_Saati'] = '00:00'
-
+        
     bulten = bulten.sort_values(by=['Siralama_Tarihi', 'Siralama_Saati'], ascending=[True, True], na_position='last')
     return df_arsiv, bulten
 
@@ -75,7 +54,7 @@ if bulten.empty:
     st.error("⚠️ GitHub klasöründe fikstür dosyası bulunamadı. Lütfen 'fixtures.xlsx' dosyasını yükleyin.")
     st.stop()
 
-st.caption(f"📊 Birleşik 2026 Arşivi: {len(df_arsiv)} maç | 📅 Güncel Fikstür: {len(bulten)} maç")
+st.caption(f"📊 Arşiv: {len(df_arsiv)} maç | 📅 Güncel Fikstür (Alt Ligler Dahil): {len(bulten)} maç")
 
 col1, col2 = st.columns(2)
 with col1:
@@ -88,14 +67,13 @@ st.divider()
 oran_sutunlari = [
     'B365>2.5', 'B365<2.5', 'B365AHH', 'B365AHA', 
     'Avg>2.5', 'Avg<2.5', 'Max>2.5', 'Max<2.5',
-    'PSH', 'PSA', 'AvgH', 'AvgA'
+    'AvgH', 'AvgA'
 ]
 oran_etiketleri = {
     'B365>2.5': 'Bet365 2.5 Üst', 'B365<2.5': 'Bet365 2.5 Alt',
     'B365AHH': 'Handikap Ev', 'B365AHA': 'Handikap Dep',
     'Avg>2.5': 'Ort. 2.5 Üst', 'Avg<2.5': 'Ort. 2.5 Alt',
     'Max>2.5': 'Max 2.5 Üst', 'Max<2.5': 'Max 2.5 Alt',
-    'PSH': 'Pinnacle Ev Açılış', 'PSA': 'Pinnacle Dep Açılış',
     'AvgH': 'Ort. Ev Açılış', 'AvgA': 'Ort. Dep Açılış'
 }
 sonuc_sutunlari = ['AU_15', 'AU_25', 'AU_35', 'IY_05', 'KG']
