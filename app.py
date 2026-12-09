@@ -7,6 +7,7 @@ st.set_page_config(page_title="2026 Oran Analiz", page_icon="⚽", layout="cente
 st.title("⚽ 2026 Oran Analiz Paneli")
 
 def verileri_oku():
+    # 1. Arşiv Dosyasındaki TÜM Lig Sayfalarını (Üst ve Alt Ligler Dahil) Oku
     tum_sayfalar = pd.read_excel("all-euro-data-2026-2027.xlsx", sheet_name=None)
     df_ham = pd.concat(tum_sayfalar.values(), ignore_index=True)
     df_ham['Tarih_Formatli'] = pd.to_datetime(df_ham['Date'], dayfirst=True, errors='coerce')
@@ -17,16 +18,19 @@ def verileri_oku():
     df_arsiv['IY_Gol'] = df_arsiv['HTHG'] + df_arsiv['HTAG']
     df_arsiv['AU_15'] = df_arsiv['Toplam_Gol'].apply(lambda x: '1.5 ÜST' if x > 1.5 else '1.5 ALT')
     df_arsiv['AU_25'] = df_arsiv['Toplam_Gol'].apply(lambda x: '2.5 ÜST' if x > 2.5 else '2.5 ALT')
-    # 3.5 ALT tamamen kaldırıldı, sadece 3.5 ÜST değerlendirilecek
     df_arsiv['AU_35'] = df_arsiv['Toplam_Gol'].apply(lambda x: '3.5 ÜST' if x > 3.5 else 'YOK')
     df_arsiv['IY_05'] = df_arsiv['IY_Gol'].apply(lambda x: 'İY 0.5 ÜST' if x > 0.5 else 'İY 0.5 ALT')
     df_arsiv['KG'] = df_arsiv.apply(lambda r: 'KG VAR' if (r['FTHG'] > 0 and r['FTAG'] > 0) else 'KG YOK', axis=1)
     
+    # 2. Klasördeki TÜM Fikstür Dosyalarını (fixtures + dunya_fixtures + alt ligler) Birleştir
     fikstur_listesi = []
     for dosya in os.listdir("."):
         if dosya.endswith((".xlsx", ".xls")) and ("fixture" in dosya.lower()):
             df_f = pd.read_excel(dosya)
-            df_f = df_f.rename(columns={'Home': 'HomeTeam', 'Away': 'AwayTeam'})
+            df_f = df_f.rename(columns={
+                'Home': 'HomeTeam', 'Away': 'AwayTeam',
+                'PSH': 'B365H', 'PSD': 'B365D', 'PSA': 'B365A'
+            })
             fikstur_listesi.append(df_f)
             
     if not fikstur_listesi:
@@ -42,7 +46,7 @@ if bulten.empty:
     st.error("⚠️ GitHub klasöründe fikstür dosyası bulunamadı. Lütfen 'fixtures.xlsx' dosyasını yükleyin.")
     st.stop()
 
-st.caption(f"📊 Arşiv: {len(df_arsiv)} maç | 📅 Güncel Fikstür: {len(bulten)} maç")
+st.caption(f"📊 Arşiv: {len(df_arsiv)} maç | 📅 Güncel Fikstür (Alt Ligler Dahil): {len(bulten)} maç")
 
 col1, col2 = st.columns(2)
 with col1:
@@ -52,12 +56,18 @@ with col2:
 
 st.divider()
 
-oran_sutunlari = ['B365>2.5', 'B365<2.5', 'B365AHH', 'B365AHA', 'Avg>2.5', 'Avg<2.5', 'Max>2.5', 'Max<2.5']
+# Ana ligler için Alt/Üst + Handikap, 2.5 oranı olmayan alt ligler için destekleyici açılış oranları
+oran_sutunlari = [
+    'B365>2.5', 'B365<2.5', 'B365AHH', 'B365AHA', 
+    'Avg>2.5', 'Avg<2.5', 'Max>2.5', 'Max<2.5',
+    'AvgH', 'AvgA'
+]
 oran_etiketleri = {
     'B365>2.5': 'Bet365 2.5 Üst', 'B365<2.5': 'Bet365 2.5 Alt',
     'B365AHH': 'Handikap Ev', 'B365AHA': 'Handikap Dep',
     'Avg>2.5': 'Ort. 2.5 Üst', 'Avg<2.5': 'Ort. 2.5 Alt',
-    'Max>2.5': 'Max 2.5 Üst', 'Max<2.5': 'Max 2.5 Alt'
+    'Max>2.5': 'Max 2.5 Üst', 'Max<2.5': 'Max 2.5 Alt',
+    'AvgH': 'Ort. Ev Açılış', 'AvgA': 'Ort. Dep Açılış'
 }
 sonuc_sutunlari = ['AU_15', 'AU_25', 'AU_35', 'IY_05', 'KG']
 kategori_esikleri = {'AU_15': 92, 'AU_25': 80, 'AU_35': 80, 'IY_05': 88, 'KG': 100}
@@ -70,6 +80,8 @@ for _, mac in bulten.iterrows():
     mac_adi = f"{mac['HomeTeam']} - {mac['AwayTeam']}"
     tarih = str(mac.get('Date', ''))[:10]
     saat = str(mac.get('Time', ''))[:5]
+    lig = str(mac.get('Div', mac.get('League', '')))
+    lig_etiket = f"🏆 {lig} | " if lig and lig != 'nan' else ""
     
     en_iyi = {k: ("", 0) for k in sonuc_sutunlari}
     kanit_listesi = []
@@ -117,7 +129,9 @@ for _, mac in bulten.iterrows():
 
         with st.container(border=True):
             st.subheader(f"⚽ {mac_adi}")
-            st.caption(f"📅 {tarih} {saat}  |  2.5 Üst Açılış: **{mac.get('B365>2.5','-')}**  |  Alt: **{mac.get('B365<2.5','-')}**")
+            ust_o = mac.get('B365>2.5', '-')
+            alt_o = mac.get('B365<2.5', '-')
+            st.caption(f"{lig_etiket}📅 {tarih} {saat}  |  2.5 Üst Açılış: **{ust_o}**  |  Alt: **{alt_o}**")
             
             etiket_metinleri = []
             for t in tahmin_etiketleri:
