@@ -7,7 +7,6 @@ st.set_page_config(page_title="2026 Oran Analiz", page_icon="⚽", layout="cente
 st.title("⚽ 2026 Oran Analiz Paneli")
 
 def verileri_oku():
-    # 1. Arşiv Dosyasındaki TÜM Lig Sayfalarını (Üst ve Alt Ligler Dahil) Oku
     tum_sayfalar = pd.read_excel("all-euro-data-2026-2027.xlsx", sheet_name=None)
     df_ham = pd.concat(tum_sayfalar.values(), ignore_index=True)
     df_ham['Tarih_Formatli'] = pd.to_datetime(df_ham['Date'], dayfirst=True, errors='coerce')
@@ -22,21 +21,22 @@ def verileri_oku():
     df_arsiv['IY_05'] = df_arsiv['IY_Gol'].apply(lambda x: 'İY 0.5 ÜST' if x > 0.5 else 'İY 0.5 ALT')
     df_arsiv['KG'] = df_arsiv.apply(lambda r: 'KG VAR' if (r['FTHG'] > 0 and r['FTAG'] > 0) else 'KG YOK', axis=1)
     
-    # 2. Klasördeki TÜM Fikstür Dosyalarını (fixtures + dunya_fixtures + alt ligler) Birleştir
     fikstur_listesi = []
     for dosya in os.listdir("."):
         if dosya.endswith((".xlsx", ".xls")) and ("fixture" in dosya.lower()):
             df_f = pd.read_excel(dosya)
-            df_f = df_f.rename(columns={
-                'Home': 'HomeTeam', 'Away': 'AwayTeam',
-                'PSH': 'B365H', 'PSD': 'B365D', 'PSA': 'B365A'
-            })
+            if 'HomeTeam' not in df_f.columns and 'Home' in df_f.columns:
+                df_f = df_f.rename(columns={'Home': 'HomeTeam', 'Away': 'AwayTeam'})
+            if 'B365H' not in df_f.columns and 'PSH' in df_f.columns:
+                df_f = df_f.rename(columns={'PSH': 'B365H', 'PSD': 'B365D', 'PSA': 'B365A'})
+            # Tekrar eden sütun isimlerini temizle
+            df_f = df_f.loc[:, ~df_f.columns.duplicated()].copy()
             fikstur_listesi.append(df_f)
             
     if not fikstur_listesi:
         return df_arsiv, pd.DataFrame()
         
-    bulten = pd.concat(fikstur_listesi, ignore_index=True).dropna(subset=['HomeTeam', 'AwayTeam'])
+    bulten = pd.concat(fikstur_listesi, ignore_index=True, sort=False).dropna(subset=['HomeTeam', 'AwayTeam'])
     bulten = bulten.drop_duplicates(subset=['HomeTeam', 'AwayTeam'])
     return df_arsiv, bulten
 
@@ -56,7 +56,6 @@ with col2:
 
 st.divider()
 
-# Ana ligler için Alt/Üst + Handikap, 2.5 oranı olmayan alt ligler için destekleyici açılış oranları
 oran_sutunlari = [
     'B365>2.5', 'B365<2.5', 'B365AHH', 'B365AHA', 
     'Avg>2.5', 'Avg<2.5', 'Max>2.5', 'Max<2.5',
